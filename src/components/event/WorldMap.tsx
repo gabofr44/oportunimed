@@ -47,7 +47,8 @@ export function WorldMap({ counts }: { counts: Record<string, number> }) {
   const countries = feature(topo, topo.objects.countries) as FeatureCollection<Geometry, { name: string }>;
 
   const projection = geoNaturalEarth1().fitSize([WIDTH, HEIGHT], countries);
-  const path = geoPath(projection);
+  // digits(1): una decimal basta a esta escala y reduce el HTML a menos de la mitad
+  const path = geoPath(projection).digits(1);
   const max = Math.max(1, ...Object.values(counts));
 
   // Índice inverso: código numérico → alfa-2
