@@ -1,16 +1,10 @@
+// robots.txt — permite indexar todo menos las páginas personales y la API.
 import type { MetadataRoute } from "next";
-
-const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://oportunimed.vercel.app";
+import { SITE_URL } from "@/lib/catalog";
 
 export default function robots(): MetadataRoute.Robots {
   return {
-    rules: [
-      {
-        userAgent: "*",
-        allow: "/",
-        disallow: ["/admin", "/api", "/dashboard", "/auth", "/comparar"],
-      },
-    ],
+    rules: [{ userAgent: "*", allow: "/", disallow: ["/api/", "/guardados", "/comparar"] }],
     sitemap: `${SITE_URL}/sitemap.xml`,
   };
 }
