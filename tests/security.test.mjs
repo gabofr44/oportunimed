@@ -74,6 +74,16 @@ describe("getSafeRedirectPath (anti open-redirect)", () => {
       assert.equal(getSafeRedirectPath(m), "/");
     });
   }
+  test("el destino final del callback siempre queda en el mismo dominio", () => {
+    // Reproduce lo que hace /api/auth/callback: `${origin}${next}`
+    const origin = "https://oportunimed.vercel.app";
+    // Demostración del bug original: sin validar, "@evil.com" cambia de host
+    assert.equal(new URL(`${origin}@evil.com`).host, "evil.com");
+    for (const m of [...malicious, "/dashboard", "/a?b=c"]) {
+      const finalUrl = new URL(`${origin}${getSafeRedirectPath(m)}`);
+      assert.equal(finalUrl.host, "oportunimed.vercel.app", `next=${JSON.stringify(m)}`);
+    }
+  });
 });
 
 describe("safeExternalUrl / isSafeHref", () => {
