@@ -1,146 +1,276 @@
-@import "tailwindcss";
-@import "tw-animate-css";
-@import "shadcn/tailwind.css";
+/* =====================================================================
+   Oportunimed — Sistema de diseño "tipo evento"
+   ---------------------------------------------------------------------
+   Idea visual: la temporada de convocatorias se presenta como un gran
+   festival/congreso. Cada oportunidad es una "entrada" (boleto) con su
+   talón desprendible donde va la cuenta regresiva; la portada es un
+   cartel con letras grandes; el calendario es la "agenda" del evento.
 
+   Paleta:
+     --ink     tinta casi negra con tono índigo (fondos de escenario)
+     --paper   papel cálido (fondo general en modo claro)
+     --live    coral "EN VIVO" (urgencia, llamadas a la acción)
+     --volt    azul eléctrico (enlaces, selección)
+     --lime    verde lima tipo "sticker" (destacados, financiamiento completo)
+     --violet  violeta (estimaciones / información secundaria)
+   Tailwind v4 lee estos valores desde @theme, así que las clases como
+   bg-ink, text-live o border-line funcionan directo.
+   ===================================================================== */
+
+@import "tailwindcss";
+
+/* Modo oscuro controlado por la clase .dark que pone next-themes */
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-sans);
-  --font-mono: var(--font-geist-mono);
-  --font-heading: var(--font-sans);
+  /* Fuentes (definidas en layout.tsx con next/font) */
+  --font-sans: var(--font-body);
+  --font-display: var(--font-display-face);
+  --font-mono: var(--font-mono-face);
+
+  /* Colores semánticos (cambian entre claro y oscuro) */
+  --color-bg: var(--bg);
+  --color-bg-soft: var(--bg-soft);
   --color-card: var(--card);
-  --color-card-foreground: var(--card-foreground);
-  --color-primary: var(--primary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-secondary: var(--secondary);
-  --color-secondary-foreground: var(--secondary-foreground);
-  --color-muted: var(--muted);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-accent: var(--accent);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-destructive: var(--destructive);
-  --color-border: var(--border);
-  --color-input: var(--input);
-  --color-ring: var(--ring);
-  --color-surface: var(--surface);
-  --color-surface2: var(--surface2);
-  --color-text-main: var(--text-main);
-  --color-text-muted: var(--text-muted);
-  --color-blue: #2563EB;
-  --color-blue-light: #DBEAFE;
-  --color-success: #10B981;
-  --color-red: #EF4444;
-  --color-popover: var(--popover);
-  --color-popover-foreground: var(--popover-foreground);
-  --radius-sm: 8px;
-  --radius-md: 14px;
-  --radius-lg: 20px;
-  --radius-xl: 28px;
-  --radius-2xl: 32px;
+  --color-fg: var(--fg);
+  --color-fg-soft: var(--fg-soft);
+  --color-fg-faint: var(--fg-faint);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+
+  /* Colores de marca (iguales en ambos modos) */
+  --color-ink: #0d0c22;
+  --color-ink-2: #17153a;
+  --color-paper: #fbf8f2;
+  --color-live: #ff4d2e;
+  --color-live-soft: #ffe3dc;
+  --color-volt: #2d5bff;
+  --color-volt-soft: #dfe6ff;
+  --color-lime: #c8f53c;
+  --color-violet: #7b5cff;
+  --color-violet-soft: #ebe5ff;
+  --color-amber: #ffb020;
+
+  --radius-ticket: 22px;
 }
 
 :root {
-  --background: #F7F8FA;
-  --foreground: #111827;
-  --card: #FFFFFF;
-  --card-foreground: #111827;
-  --popover: #FFFFFF;
-  --popover-foreground: #111827;
-  --primary: #111827;
-  --primary-foreground: #FFFFFF;
-  --secondary: #F3F4F6;
-  --secondary-foreground: #111827;
-  --muted: #F3F4F6;
-  --muted-foreground: #6B7280;
-  --accent: #2563EB;
-  --accent-foreground: #FFFFFF;
-  --destructive: #EF4444;
-  --border: rgba(0,0,0,0.06);
-  --input: rgba(0,0,0,0.06);
-  --ring: #2563EB;
-  --surface: #F7F8FA;
-  --surface2: #FFFFFF;
-  --text-main: #111827;
-  --text-muted: #6B7280;
-  --radius: 1rem;
+  --bg: #fbf8f2;
+  --bg-soft: #f3efe6;
+  --card: #ffffff;
+  --fg: #0d0c22;
+  --fg-soft: #46445f;
+  --fg-faint: #807e96;
+  --line: rgba(13, 12, 34, 0.1);
+  --line-strong: rgba(13, 12, 34, 0.22);
+  color-scheme: light;
 }
 
 .dark {
-  --background: #09090B;
-  --foreground: #FAFAFA;
-  --card: #18181B;
-  --card-foreground: #FAFAFA;
-  --popover: #18181B;
-  --popover-foreground: #FAFAFA;
-  --primary: #FAFAFA;
-  --primary-foreground: #09090B;
-  --secondary: #1C1C1F;
-  --secondary-foreground: #FAFAFA;
-  --muted: #27272A;
-  --muted-foreground: #A1A1AA;
-  --accent: #2563EB;
-  --accent-foreground: #FFFFFF;
-  --destructive: #EF4444;
-  --border: rgba(255,255,255,0.06);
-  --input: rgba(255,255,255,0.06);
-  --ring: #2563EB;
-  --surface: #09090B;
-  --surface2: #18181B;
-  --text-main: #FAFAFA;
-  --text-muted: #A1A1AA;
+  --bg: #0d0c22;
+  --bg-soft: #141233;
+  --card: #1a1840;
+  --fg: #f6f4ff;
+  --fg-soft: #c3c0dc;
+  --fg-faint: #8f8bb0;
+  --line: rgba(246, 244, 255, 0.1);
+  --line-strong: rgba(246, 244, 255, 0.24);
+  color-scheme: dark;
 }
 
 @layer base {
-  * {
-    @apply border-border outline-ring/50;
+  html {
+    scroll-behavior: smooth;
   }
   body {
-    @apply bg-background text-foreground antialiased;
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--font-sans), system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
   }
-  html {
-    @apply font-sans scroll-smooth;
+  /* Foco visible y consistente para navegación con teclado (accesibilidad) */
+  :focus-visible {
+    outline: 3px solid var(--color-volt);
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+  ::selection {
+    background: var(--color-lime);
+    color: var(--color-ink);
   }
 }
 
-@layer utilities {
-  .glass {
-    background: rgba(255,255,255,0.72);
-    backdrop-filter: blur(20px);
-    -webkit-backdrop-filter: blur(20px);
+/* ---------------------------------------------------------------------
+   Utilidades propias
+   --------------------------------------------------------------------- */
+@layer components {
+  /* Titulares tipo cartel */
+  .display {
+    font-family: var(--font-display), var(--font-sans), sans-serif;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    line-height: 0.95;
   }
-  .dark .glass {
-    background: rgba(9,9,11,0.78);
+
+  /* Etiqueta tipo "credencial" en mayúsculas espaciadas */
+  .kicker {
+    font-family: var(--font-mono), ui-monospace, monospace;
+    font-size: 0.72rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
   }
-  .noise {
+
+  /* Fondo de "escenario": tinta con luces de colores difusas */
+  .stage {
+    background-color: var(--color-ink);
+    background-image:
+      radial-gradient(60% 80% at 85% 10%, rgba(123, 92, 255, 0.45), transparent 60%),
+      radial-gradient(50% 70% at 5% 90%, rgba(255, 77, 46, 0.35), transparent 60%),
+      radial-gradient(40% 50% at 50% 50%, rgba(45, 91, 255, 0.25), transparent 70%);
+    color: #f6f4ff;
+  }
+
+  /* Textura de puntos sutil (tipo cartel impreso) */
+  .dots {
+    background-image: radial-gradient(currentColor 1px, transparent 1px);
+    background-size: 18px 18px;
+  }
+
+  /* -----------------------------------------------------------------
+     La "entrada" (boleto): dos partes separadas por una línea perforada,
+     con muescas semicirculares a los lados de la perforación.
+     Las muescas se dibujan con máscaras radiales para que funcionen
+     sobre cualquier color de fondo.
+     ----------------------------------------------------------------- */
+  .ticket {
     position: relative;
+    border-radius: var(--radius-ticket);
+    background: var(--card);
+    border: 1px solid var(--line);
+    /* 2 círculos transparentes en la altura de la perforación (--cut) */
+    --cut: 68%;
+    -webkit-mask:
+      radial-gradient(circle 12px at 0 var(--cut), transparent 98%, #000) left / 51% 100% no-repeat,
+      radial-gradient(circle 12px at 100% var(--cut), transparent 98%, #000) right / 51% 100% no-repeat;
+    mask:
+      radial-gradient(circle 12px at 0 var(--cut), transparent 98%, #000) left / 51% 100% no-repeat,
+      radial-gradient(circle 12px at 100% var(--cut), transparent 98%, #000) right / 51% 100% no-repeat;
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
   }
-  .noise::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.03'/%3E%3C/svg%3E");
-    background-repeat: repeat;
-    background-size: 256px 256px;
-    pointer-events: none;
-    z-index: 0;
-    border-radius: inherit;
+  .ticket:hover {
+    transform: translateY(-3px) rotate(-0.25deg);
+    box-shadow: 0 18px 40px -18px rgba(13, 12, 34, 0.35);
   }
-  .bento-shadow {
-    box-shadow: 0 10px 40px rgba(0,0,0,0.05);
+  /* Línea perforada */
+  .perforation {
+    border-top: 2px dashed var(--line-strong);
   }
-  .dark .bento-shadow {
-    box-shadow: 0 10px 40px rgba(0,0,0,0.3);
+
+  /* Marquesina (texto que corre) para la franja de países */
+  .marquee {
+    display: flex;
+    width: max-content;
+    animation: marquee 40s linear infinite;
   }
-  .card-hover {
-    transition: transform 0.3s ease, box-shadow 0.3s ease;
+  .marquee:hover {
+    animation-play-state: paused;
   }
-  .card-hover:hover {
-    transform: translateY(-2px) scale(1.01);
-    box-shadow: 0 20px 60px rgba(0,0,0,0.08);
+
+  /* Punto "EN VIVO" que late */
+  .live-dot {
+    width: 0.55rem;
+    height: 0.55rem;
+    border-radius: 9999px;
+    background: var(--color-live);
+    box-shadow: 0 0 0 0 rgba(255, 77, 46, 0.6);
+    animation: pulse 1.8s infinite;
   }
-  .dark .card-hover:hover {
-    box-shadow: 0 20px 60px rgba(0,0,0,0.4);
+
+  /* Chips de filtro */
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    border: 1px solid var(--line-strong);
+    border-radius: 9999px;
+    padding: 0.35rem 0.8rem;
+    font-size: 0.85rem;
+    transition: background 0.15s, color 0.15s, border-color 0.15s;
+    cursor: pointer;
+    user-select: none;
+  }
+  .chip:hover {
+    border-color: var(--fg);
+  }
+  .chip[aria-pressed="true"] {
+    background: var(--fg);
+    color: var(--bg);
+    border-color: var(--fg);
+  }
+
+  /* Botones */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    border-radius: 9999px;
+    padding: 0.7rem 1.25rem;
+    font-weight: 600;
+    transition: transform 0.15s, background 0.15s, color 0.15s;
+  }
+  .btn:active {
+    transform: scale(0.97);
+  }
+  .btn-live {
+    background: var(--color-live);
+    color: #fff;
+  }
+  .btn-live:hover {
+    background: #e83c1e;
+  }
+  .btn-ink {
+    background: var(--fg);
+    color: var(--bg);
+  }
+  .btn-ghost {
+    border: 1px solid var(--line-strong);
+  }
+  .btn-ghost:hover {
+    border-color: var(--fg);
+  }
+}
+
+@keyframes marquee {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@keyframes pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(255, 77, 46, 0.6);
+  }
+  70% {
+    box-shadow: 0 0 0 10px rgba(255, 77, 46, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(255, 77, 46, 0);
+  }
+}
+
+/* Quien prefiere menos movimiento no ve animaciones (accesibilidad) */
+@media (prefers-reduced-motion: reduce) {
+  .marquee,
+  .live-dot {
+    animation: none;
+  }
+  .ticket,
+  .ticket:hover {
+    transition: none;
+    transform: none;
   }
 }

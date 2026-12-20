@@ -63,3 +63,12 @@ export function relatedTo(opp: Opportunity, limit = 3): Opportunity[] {
     .slice(0, limit)
     .map((x) => x.o);
 }
+
+/**
+ * Hora actual para componentes de SERVIDOR. Estos se ejecutan una vez por
+ * regeneración (cada hora por `revalidate`), así que leer el reloj aquí es
+ * correcto; el componente de cliente luego usa la hora real del navegador.
+ */
+export function serverNow(): number {
+  return Date.now();
+}

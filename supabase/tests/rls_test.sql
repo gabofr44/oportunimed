@@ -436,3 +436,57 @@ DO $$ DECLARE ok BOOLEAN; BEGIN
   PERFORM tst.check('is_admin() = false para anon', ok = false);
 END $$;
 ROLLBACK;
+
+-- =====================================================================
+-- 9) ALERTAS POR CORREO (migración 020): nadie salvo service_role
+-- =====================================================================
+BEGIN;
+DO $$ DECLARE n INT; BEGIN
+  IF to_regclass('public.alert_subscriptions') IS NULL THEN
+    PERFORM tst.check('alert_subscriptions existe', false);
+    RETURN;
+  END IF;
+  -- Suscripción existente (insertada como superusuario)
+  INSERT INTO public.alert_subscriptions (email, unsubscribe_token_hash)
+  VALUES ('b@test.local', repeat('a', 64));
+
+  PERFORM tst.as_anon();
+  BEGIN
+    SELECT count(*) INTO n FROM public.alert_subscriptions;
+    PERFORM tst.check('anon NO puede LEER alert_subscriptions', false);
+  EXCEPTION WHEN insufficient_privilege THEN
+    PERFORM tst.check('anon NO puede LEER alert_subscriptions', true);
+  END;
+  BEGIN
+    INSERT INTO public.alert_subscriptions (email, unsubscribe_token_hash) VALUES ('x@test.local', repeat('b', 64));
+    PERFORM tst.check('anon NO puede INSERTAR alert_subscriptions', false);
+  EXCEPTION WHEN insufficient_privilege THEN
+    PERFORM tst.check('anon NO puede INSERTAR alert_subscriptions', true);
+  END;
+
+  PERFORM tst.as_user('00000000-0000-0000-0000-00000000000a');
+  BEGIN
+    SELECT count(*) INTO n FROM public.alert_subscriptions;
+    PERFORM tst.check('usuario NO puede LEER correos de alert_subscriptions', false);
+  EXCEPTION WHEN insufficient_privilege THEN
+    PERFORM tst.check('usuario NO puede LEER correos de alert_subscriptions', true);
+  END;
+
+  PERFORM tst.as_service();
+  SELECT count(*) INTO n FROM public.alert_subscriptions;
+  PERFORM tst.check('service_role SÍ puede LEER alert_subscriptions', n = 1);
+END $$;
+ROLLBACK;
+
+BEGIN;
+DO $$ BEGIN
+  IF to_regclass('public.alert_subscriptions') IS NULL THEN RETURN; END IF;
+  BEGIN
+    -- Correo en mayúsculas o hash mal formado se rechazan por CHECK
+    INSERT INTO public.alert_subscriptions (email, unsubscribe_token_hash) VALUES ('MAYUS@test.local', repeat('c', 64));
+    PERFORM tst.check('alert_subscriptions rechaza correos sin normalizar', false);
+  EXCEPTION WHEN check_violation THEN
+    PERFORM tst.check('alert_subscriptions rechaza correos sin normalizar', true);
+  END;
+END $$;
+ROLLBACK;

@@ -30,16 +30,17 @@ const contentSecurityPolicy = [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob: https://*.supabase.co https://lh3.googleusercontent.com",
+  // Rediseño: el navegador ya no habla con Supabase ni carga imágenes externas.
+  "img-src 'self' data: blob:",
   "font-src 'self' data:",
-  "connect-src 'self' https://*.supabase.co wss://*.supabase.co",
+  "connect-src 'self'",
   "frame-src 'none'",
   "frame-ancestors 'none'",
   "object-src 'none'",
   "base-uri 'self'",
   // Los formularios solo se envían al propio sitio; se permiten Supabase y
   // Google por si un flujo de login redirige tras un envío.
-  "form-action 'self' https://*.supabase.co https://accounts.google.com",
+  "form-action 'self'",
   "manifest-src 'self'",
   "worker-src 'self' blob:",
   ...(isDev ? [] : ["upgrade-insecure-requests"]),
@@ -106,17 +107,27 @@ const nextConfig: NextConfig = {
       },
     ];
   },
-  images: {
-    remotePatterns: [
-      {
-        protocol: "https",
-        hostname: "*.supabase.co",
-      },
-      {
-        protocol: "https",
-        hostname: "lh3.googleusercontent.com",
-      },
-    ],
+  // Redirecciones permanentes desde las rutas del sitio anterior, para no
+  // romper enlaces compartidos ni lo que Google ya tenía indexado.
+  async redirects() {
+    return [
+      { source: "/opportunities", destination: "/oportunidades", permanent: true },
+      { source: "/opportunities/:id", destination: "/oportunidades", permanent: true },
+      { source: "/proximos", destination: "/calendario", permanent: true },
+      { source: "/destinations", destination: "/mapa", permanent: true },
+      { source: "/destinations/:country", destination: "/mapa", permanent: true },
+      { source: "/dashboard/favoritos", destination: "/guardados", permanent: true },
+      { source: "/dashboard/alertas", destination: "/alertas", permanent: true },
+      { source: "/dashboard/:path*", destination: "/guardados", permanent: true },
+      { source: "/how-to-apply", destination: "/como-postular", permanent: true },
+      { source: "/recursos", destination: "/como-postular", permanent: true },
+      { source: "/stories", destination: "/historias", permanent: true },
+      { source: "/privacy", destination: "/privacidad", permanent: true },
+      { source: "/onboarding", destination: "/para-ti", permanent: true },
+      { source: "/blog", destination: "/", permanent: true },
+      { source: "/auth/:path*", destination: "/", permanent: false },
+      { source: "/admin", destination: "/", permanent: false },
+    ];
   },
 };
 
