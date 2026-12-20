@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "eslint",
     "test": "node --test --experimental-strip-types --no-warnings --test-reporter=spec \"tests/*.test.mjs\"",
-    "test:rls": "bash supabase/tests/run_rls_tests.sh"
+    "test:rls": "bash supabase/tests/run_rls_tests.sh",
+    "verify:links": "node scripts/verify-links.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.110.6",

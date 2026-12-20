@@ -256,3 +256,37 @@ Las pruebas RLS usan `supabase/tests/supabase_stub.sql`, que emula los roles `an
 - `src/lib/supabase/cookie-options.ts` — cookies de sesión endurecidas.
 - `next.config.ts` — cabeceras de seguridad.
 - `tests/` — pruebas unitarias.
+
+---
+
+## 9. Adenda: el rediseño (mismo día, commits posteriores a `ba5c601`)
+
+Los commits de seguridad (`68ffd22` … `ba5c601`) se hicieron sobre el sitio anterior sin cambiar su diseño. Encima vino el rediseño, que **reduce mucho la superficie de ataque**:
+
+| Cambio | Efecto en seguridad |
+|---|---|
+| El catálogo pasa a `src/data/opportunities.json` y las páginas se generan estáticas | El navegador ya no consulta Supabase: no hay lecturas ni escrituras públicas desde el sitio. |
+| Se retiran el login, el panel `/admin`, el dashboard y sus Server Actions | Desaparecen la autenticación por contraseña de admin, las cookies de sesión y los endpoints de escritura de usuarios. R4, R8, R10 y R11 dejan de aplicar. |
+| Guardados, perfil, comparador y checklists viven en `localStorage` | Ningún dato personal sale del navegador. Se validan al leerlos (pueden venir manipulados). |
+| CSP más estricta | `connect-src 'self'`, `img-src 'self' data: blob:`, `form-action 'self'` (ya no se necesita Supabase en el navegador). |
+| Enlaces externos del catálogo | Solo `https:` (prueba en `tests/catalog.test.mjs`) y se pasan por `safeExternalUrl` antes de pintarlos. |
+
+### Alertas por correo (nuevo)
+
+| Medida | Prueba |
+|---|---|
+| Tabla `alert_subscriptions` con RLS y **sin políticas**: solo `service_role` | `npm run test:rls` (5 pruebas nuevas: anon/usuario no leen ni insertan; service_role sí; correo normalizado) |
+| Doble opt-in; el enlace de confirmación caduca en 24 h y es de un solo uso | `tests/alerts.test.mjs` (caducidad, formato del token) |
+| Se guarda solo el **hash SHA-256** de los tokens de confirmación y de baja | `tests/alerts.test.mjs` |
+| Validación en el servidor con zod, campo trampa anti-bots, límite por IP y por correo | Revisión de código (`src/app/alertas/actions.ts`) |
+| Respuesta idéntica exista o no el correo (no revela suscriptores) | Revisión de código |
+| Correos con HTML escapado (anti-XSS) | `tests/alerts.test.mjs` |
+| Cron protegido por `CRON_SECRET` (sin secreto → 401) | Prueba existente de `isAuthorizedCronRequest` + `curl` local devolvió 401 |
+| Baja con un clic que **borra** la fila | Revisión de código |
+
+### Lo que sigue pendiente
+
+- **La migración 019 sigue siendo urgente**: aunque el sitio nuevo no use esas tablas, la base de producción sigue expuesta a cualquiera con la clave pública (que ya circuló en el JavaScript del sitio anterior).
+- Aplica la **020** solo si vas a activar las alertas por correo.
+- Los perfiles y favoritos de usuarios del sitio anterior siguen en Supabase. No se borró nada; decide si conservarlos o eliminarlos.
+- Las alertas por correo no se probaron de punta a punta (requieren Supabase + Resend reales).
