@@ -29,12 +29,26 @@ export function ChecklistSection({ opportunityId, initialItems, isAuthenticated 
   const doneCount = items.filter((i) => i.done).length;
   const allDone = hasChecklist && items.length > 0 && doneCount === items.length;
 
-  useEffect(() => {
+  // Celebración cuando la lista pasa a estar completa.
+  // Antes se hacía setState dentro de un useEffect (error de ESLint
+  // react-hooks/set-state-in-effect). Ahora se usa el patrón recomendado por
+  // React de "ajustar estado durante el render" comparando con el valor
+  // previo; el comportamiento es el mismo.
+  const [prevAllDone, setPrevAllDone] = useState(false);
+  if (allDone !== prevAllDone) {
+    setPrevAllDone(allDone);
     if (allDone && !showCelebration) {
       setShowCelebration(true);
-      setTimeout(() => setShowCelebration(false), 4000);
     }
-  }, [allDone]);
+  }
+
+  // Oculta la celebración a los 4 s (setState dentro del temporizador, no
+  // de forma síncrona en el efecto)
+  useEffect(() => {
+    if (!showCelebration) return;
+    const timer = setTimeout(() => setShowCelebration(false), 4000);
+    return () => clearTimeout(timer);
+  }, [showCelebration]);
 
   const toggleItem = useCallback(async (itemId: string) => {
     const newItems = items.map((i) => (i.id === itemId ? { ...i, done: !i.done } : i));

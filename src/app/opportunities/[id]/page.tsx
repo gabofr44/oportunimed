@@ -2,6 +2,8 @@ import { notFound } from "next/navigation";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+// Solo se pintan enlaces http(s) (bloquea href="javascript:...")
+import { safeExternalUrl } from "@/lib/security/url";
 import { getOpportunityById } from "@/actions/opportunities";
 import { createClient } from "@/lib/supabase/server";
 import { ApplyButton } from "@/components/opportunities/ApplyButton";
@@ -90,7 +92,8 @@ export default async function OpportunityDetailPage({ params }: Props) {
   const { data: { user } } = await supabase.auth.getUser();
   const savedIds = user ? await getSavedOpportunityIds() : [];
   const isSaved = savedIds.includes(id);
-  let checklistItems = null;
+  // Tipo explícito (antes se usaba "as any", error de ESLint)
+  let checklistItems: { id: string; label: string; done: boolean }[] | null = null;
   if (user) {
     const { data: cl } = await supabase
       .from("checklists")
@@ -98,7 +101,7 @@ export default async function OpportunityDetailPage({ params }: Props) {
       .eq("user_id", user.id)
       .eq("opportunity_id", id)
       .maybeSingle();
-    checklistItems = cl?.items || null;
+    checklistItems = (cl?.items as typeof checklistItems) || null;
   }
 
   return (
@@ -278,8 +281,8 @@ export default async function OpportunityDetailPage({ params }: Props) {
 
             <div className="mt-8 flex flex-col gap-3 sm:flex-row">
               <ApplyButton opportunityId={opportunity.id} />
-              {opportunity.link && (
-                <a href={opportunity.link} target="_blank" rel="noopener noreferrer">
+              {safeExternalUrl(opportunity.link) && (
+                <a href={safeExternalUrl(opportunity.link)!} target="_blank" rel="noopener noreferrer">
                   <Button variant="outline" size="lg" className="rounded-xl">
                     Sitio oficial
                     <ExternalLink className="ml-2 size-4" />
@@ -293,7 +296,7 @@ export default async function OpportunityDetailPage({ params }: Props) {
               <ReportLinkButton opportunityId={opportunity.id} />
             </div>
 
-            <ChecklistSection opportunityId={opportunity.id} initialItems={checklistItems as any} isAuthenticated={!!user} />
+            <ChecklistSection opportunityId={opportunity.id} initialItems={checklistItems} isAuthenticated={!!user} />
           </div>
         </div>
       </div>

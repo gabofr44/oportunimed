@@ -3,6 +3,7 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { Badge } from "@/components/ui/badge";
 import { Calendar, MapPin, Sparkles, ArrowRight } from "lucide-react";
+import type { Opportunity } from "@/types";
 
 export const metadata: Metadata = {
   title: "Próximos 30 Días | OportuniMed",
@@ -86,7 +87,7 @@ export default async function ProximosPage() {
               {week.label}
             </h2>
             <div className="mt-4 space-y-2">
-              {week.items.map((opp: any) => (
+              {week.items.map((opp: Opportunity) => (
                 <Link key={opp.id} href={`/opportunities/${opp.id}`}>
                   <div className="bento-shadow card-hover group flex items-center gap-4 rounded-xl border border-border bg-card px-5 py-3 noise transition-all">
                     <div className="flex flex-col items-center">

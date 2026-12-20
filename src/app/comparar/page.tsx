@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { safeExternalUrl } from "@/lib/security/url";
 import { getOpportunitiesByIds } from "@/actions/opportunities";
 import { ArrowLeft, ExternalLink, Sparkles, Scale } from "lucide-react";
 
@@ -161,8 +162,8 @@ export default async function CompararPage({ searchParams }: Props) {
                     const o = opp as Record<string, unknown>;
                     return (
                       <td key={o.id as string} className="p-4">
-                        {o.link ? (
-                          <a href={o.link as string} target="_blank" rel="noopener noreferrer">
+                        {safeExternalUrl(o.link) ? (
+                          <a href={safeExternalUrl(o.link)!} target="_blank" rel="noopener noreferrer">
                             <span className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-surface px-3 py-1.5 text-xs font-medium text-text-main transition-colors hover:border-blue/30 hover:text-blue">
                               Sitio oficial
                               <ExternalLink className="size-3.5" />
