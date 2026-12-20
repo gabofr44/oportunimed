@@ -6,7 +6,9 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test": "node --test --experimental-strip-types --no-warnings --test-reporter=spec \"tests/*.test.mjs\"",
+    "test:rls": "bash supabase/tests/run_rls_tests.sh"
   },
   "dependencies": {
     "@base-ui/react": "^1.6.0",
