@@ -68,7 +68,7 @@ export default async function AlertasPage() {
             types: types.length > 0 ? types : undefined,
             fields: fields.length > 0 ? fields : undefined,
             levels: levels.length > 0 ? levels : undefined,
-            frequency,
+            frequency: frequency || undefined,
             active,
           });
         }}>

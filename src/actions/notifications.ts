@@ -1,7 +1,10 @@
 "use server";
+// Preferencias de alertas y notificaciones (privadas de cada usuario).
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { firstZodError, notificationPrefsSchema, uuidSchema } from "@/lib/validations/actions";
+import { checkLimit, writeLimiter } from "@/lib/rate-limit";
 
 export async function getNotificationPreferences() {
   const supabase = await createClient();
@@ -26,15 +29,24 @@ export async function saveNotificationPreferences(prefs: {
   frequency?: string;
   active?: boolean;
 }) {
+  // Solo se aceptan los campos conocidos (zod descarta cualquier extra,
+  // p. ej. alguien intentando mandar user_id de otra persona)
+  const parsed = notificationPrefsSchema.safeParse(prefs);
+  if (!parsed.success) return { error: firstZodError(parsed.error) };
+
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return { error: "Unauthorized" };
 
+  if (!(await checkLimit(writeLimiter, user.id, "saveNotificationPreferences"))) {
+    return { error: "Demasiadas peticiones. Intenta más tarde." };
+  }
+
   const { error } = await supabase
     .from("notification_preferences")
     .upsert({
-      user_id: user.id,
-      ...prefs,
+      ...parsed.data,
+      user_id: user.id, // siempre el del servidor, después del spread
       updated_at: new Date().toISOString(),
     }, { onConflict: "user_id" });
 
@@ -60,11 +72,19 @@ export async function getNotifications() {
 }
 
 export async function markNotificationRead(id: string) {
+  const parsedId = uuidSchema.safeParse(id);
+  if (!parsedId.success) return { error: "Datos inválidos" };
+
   const supabase = await createClient();
+  // Antes no se verificaba la sesión ni el dueño (dependía solo de RLS)
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return { error: "Unauthorized" };
+
   const { error } = await supabase
     .from("notifications")
     .update({ read: true })
-    .eq("id", id);
+    .eq("id", parsedId.data)
+    .eq("user_id", user.id);
 
   if (error) return { error: error.message };
   return { error: null };

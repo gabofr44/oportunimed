@@ -1,9 +1,20 @@
 "use server";
 
+// Oportunidades: lecturas públicas + escrituras SOLO para administradores.
+// Las lecturas validan/acotan sus parámetros (longitudes, paginación,
+// comodines de búsqueda). Todas las consultas pasan por supabase-js /
+// PostgREST, que usa consultas parametrizadas (no hay SQL concatenado).
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { sanitize } from "@/lib/sanitization";
-import { authLimiter } from "@/lib/rate-limit";
+import { authLimiter, checkLimit, getClientIp, ratelimit } from "@/lib/rate-limit";
+import { requireAdmin } from "@/lib/admin-auth";
+import {
+  compareIdsSchema,
+  escapeLike,
+  searchQuerySchema,
+  uuidSchema,
+} from "@/lib/validations/actions";
 import {
   opportunitySchema,
   type OpportunityInput,
@@ -34,6 +45,28 @@ export async function getOpportunities(filters?: {
   page?: number;
   pageSize?: number;
 }) {
+  // Acotar filtros recibidos (vienen de la URL, controlada por el usuario)
+  if (filters) {
+    const clip = (v: unknown, max = 100) =>
+      typeof v === "string" ? v.slice(0, max) : undefined;
+    filters = {
+      ...filters,
+      type: clip(filters.type),
+      subtype: clip(filters.subtype),
+      search: clip(filters.search, 200),
+      level: clip(filters.level),
+      field: clip(filters.field),
+      course_level: clip(filters.course_level),
+      course_subject: clip(filters.course_subject),
+      course_language: clip(filters.course_language),
+      call_status: clip(filters.call_status),
+      userLevel: clip(filters.userLevel),
+      userField: clip(filters.userField),
+      page: Number.isFinite(filters.page) ? Math.min(Math.max(1, Math.floor(filters.page as number)), 10_000) : undefined,
+      pageSize: Number.isFinite(filters.pageSize) ? Math.min(Math.max(1, Math.floor(filters.pageSize as number)), 100) : undefined,
+    };
+  }
+
   const supabase = await createClient();
 
   let query = supabase
@@ -185,12 +218,14 @@ export async function getOpportunityStats() {
 }
 
 export async function getOpportunitiesByCountry(country: string) {
+  if (typeof country !== "string" || !country.trim()) return { data: [], error: null };
+  const safeCountry = escapeLike(country.trim().slice(0, 100));
   const supabase = await createClient();
 
   const { data, error } = await supabase
     .from("opportunities")
     .select("*")
-    .ilike("location", `%${country}%`)
+    .ilike("location", `%${safeCountry}%`)
     .order("deadline", { ascending: true });
 
   if (error) {
@@ -221,6 +256,10 @@ export async function getFeaturedOpportunities() {
 }
 
 export async function getOpportunityById(id: string) {
+  // Un id que no es UUID nunca existe: evitamos la consulta (y el error de BD)
+  if (!uuidSchema.safeParse(id).success) {
+    return { data: null, error: "Not found" };
+  }
   const supabase = await createClient();
 
   const { data, error } = await supabase
@@ -243,18 +282,22 @@ export async function createOpportunity(input: OpportunityInput) {
     return { data: null, error: parsed.error.flatten().fieldErrors };
   }
 
-  const supabase = await createClient();
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
+  // Solo administradores pueden crear oportunidades (antes: cualquier
+  // usuario autenticado, gracias a la política abierta de la migración 004)
+  let supabase;
+  try {
+    supabase = await requireAdmin();
+  } catch {
     return { data: null, error: { auth: ["Unauthorized"] } };
   }
 
+  const authClient = await createClient();
+  const {
+    data: { user },
+  } = await authClient.auth.getUser();
+
   try {
-    await checkRateLimit(user.id);
+    await checkRateLimit(user?.id || (await getClientIp()));
   } catch (e) {
     return { data: null, error: { auth: [(e as Error).message] } };
   }
@@ -273,7 +316,7 @@ export async function createOpportunity(input: OpportunityInput) {
     .from("opportunities")
     .insert({
       ...sanitizedData,
-      created_by: user.id,
+      created_by: user?.id || null,
     })
     .select()
     .single();
@@ -287,15 +330,20 @@ export async function createOpportunity(input: OpportunityInput) {
 }
 
 export async function updateOpportunity(id: string, input: Partial<OpportunityInput>) {
-  const supabase = await createClient();
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
+  // Solo administradores; se valida el id y los campos con el esquema zod
+  let supabase;
+  try {
+    supabase = await requireAdmin();
+  } catch {
     return { data: null, error: { auth: ["Unauthorized"] } };
   }
+  const parsedId = uuidSchema.safeParse(id);
+  const parsedInput = opportunitySchema.partial().safeParse(input);
+  if (!parsedId.success || !parsedInput.success) {
+    return { data: null, error: { validation: ["Datos inválidos"] } };
+  }
+  id = parsedId.data;
+  input = parsedInput.data;
 
   const sanitizedInput: Record<string, unknown> = { ...input };
   if (input.title) sanitizedInput.title = sanitize(input.title);
@@ -307,7 +355,6 @@ export async function updateOpportunity(id: string, input: Partial<OpportunityIn
     .from("opportunities")
     .update(sanitizedInput)
     .eq("id", id)
-    .eq("created_by", user.id)
     .select()
     .single();
 
@@ -320,21 +367,19 @@ export async function updateOpportunity(id: string, input: Partial<OpportunityIn
 }
 
 export async function deleteOpportunity(id: string) {
-  const supabase = await createClient();
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
+  let supabase;
+  try {
+    supabase = await requireAdmin();
+  } catch {
     return { error: "Unauthorized" };
   }
+  const parsedId = uuidSchema.safeParse(id);
+  if (!parsedId.success) return { error: "Datos inválidos" };
 
   const { error } = await supabase
     .from("opportunities")
     .delete()
-    .eq("id", id)
-    .eq("created_by", user.id);
+    .eq("id", parsedId.data);
 
   if (error) {
     return { error: error.message };
@@ -345,14 +390,18 @@ export async function deleteOpportunity(id: string) {
 }
 
 export async function searchTitleSuggestions(query: string) {
-  if (!query || query.trim().length < 2) return [];
+  const parsed = searchQuerySchema.safeParse(query);
+  if (!parsed.success) return [];
+
+  // Se llama en cada tecla: límite por IP para evitar abuso
+  if (!(await checkLimit(ratelimit, await getClientIp(), "searchTitleSuggestions"))) return [];
 
   const supabase = await createClient();
 
   const { data, error } = await supabase
     .from("opportunities")
     .select("id, title, type, location")
-    .ilike("title", `%${query.trim()}%`)
+    .ilike("title", `%${escapeLike(parsed.data)}%`)
     .order("title")
     .limit(6);
 
@@ -361,7 +410,12 @@ export async function searchTitleSuggestions(query: string) {
 }
 
 export async function getOpportunitiesByIds(ids: string[]) {
-  if (!ids || ids.length === 0) return { data: [], error: null };
+  if (!Array.isArray(ids) || ids.length === 0) return { data: [], error: null };
+  // Solo UUIDs válidos y como máximo 10 (el comparador usa pocos)
+  ids = ids.filter((id) => uuidSchema.safeParse(id).success).slice(0, 10);
+  if (!compareIdsSchema.safeParse(ids).success || ids.length === 0) {
+    return { data: [], error: null };
+  }
 
   const supabase = await createClient();
 

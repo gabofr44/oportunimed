@@ -1,9 +1,17 @@
 "use server";
+// Checklists de documentos por oportunidad (privadas de cada usuario).
+// Validación zod + sesión obligatoria + user_id puesto por el servidor;
+// RLS (checklists_all_own) lo exige también en la base de datos.
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { checklistItemsSchema, uuidSchema } from "@/lib/validations/actions";
+import { checkLimit, writeLimiter } from "@/lib/rate-limit";
 
 export async function getChecklist(opportunityId: string) {
+  const parsedId = uuidSchema.safeParse(opportunityId);
+  if (!parsedId.success) return { data: null, error: "Oportunidad inválida" };
+  opportunityId = parsedId.data;
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return { data: null, error: "Unauthorized" };
@@ -29,9 +37,19 @@ const defaultItems = [
 ];
 
 export async function saveChecklist(opportunityId: string, items: { id: string; label: string; done: boolean }[]) {
+  const parsedId = uuidSchema.safeParse(opportunityId);
+  const parsedItems = checklistItemsSchema.safeParse(items);
+  if (!parsedId.success || !parsedItems.success) return { error: "Datos inválidos" };
+  opportunityId = parsedId.data;
+  items = parsedItems.data;
+
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return { error: "Unauthorized" };
+
+  if (!(await checkLimit(writeLimiter, user.id, "saveChecklist"))) {
+    return { error: "Demasiadas peticiones. Intenta más tarde." };
+  }
 
   const { error } = await supabase
     .from("checklists")
@@ -48,6 +66,9 @@ export async function saveChecklist(opportunityId: string, items: { id: string; 
 }
 
 export async function initChecklist(opportunityId: string) {
+  const parsedId = uuidSchema.safeParse(opportunityId);
+  if (!parsedId.success) return { data: null, error: "Oportunidad inválida" };
+  opportunityId = parsedId.data;
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return { data: null, error: "Unauthorized" };

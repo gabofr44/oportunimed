@@ -1,9 +1,16 @@
 "use server";
+// Favoritos (privados de cada usuario). Validación + sesión + límite.
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { uuidSchema } from "@/lib/validations/actions";
+import { checkLimit, writeLimiter } from "@/lib/rate-limit";
 
 export async function toggleSaved(opportunityId: string) {
+  const parsedId = uuidSchema.safeParse(opportunityId);
+  if (!parsedId.success) return { error: "Oportunidad inválida" };
+  opportunityId = parsedId.data;
+
   const supabase = await createClient();
 
   const {
@@ -12,6 +19,10 @@ export async function toggleSaved(opportunityId: string) {
 
   if (!user) {
     return { error: "Debes iniciar sesión para guardar oportunidades" };
+  }
+
+  if (!(await checkLimit(writeLimiter, user.id, "toggleSaved"))) {
+    return { error: "Demasiadas peticiones. Intenta más tarde." };
   }
 
   const { data: existing } = await supabase
@@ -25,7 +36,8 @@ export async function toggleSaved(opportunityId: string) {
     const { error } = await supabase
       .from("saved_opportunities")
       .delete()
-      .eq("id", existing.id);
+      .eq("id", existing.id)
+      .eq("user_id", user.id); // defensa en profundidad (RLS también lo exige)
 
     if (error) return { error: error.message };
     revalidatePath("/opportunities");

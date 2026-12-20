@@ -3,12 +3,45 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { authSchema, type AuthInput } from "@/lib/validations/opportunity";
-import { loginLimiter } from "@/lib/rate-limit";
+import { authIpLimiter, getClientIp, loginLimiter } from "@/lib/rate-limit";
 
-async function checkLoginRateLimit(identifier: string) {
-  const { success } = await loginLimiter.limit(identifier);
-  if (!success) {
+// Nota de seguridad: las contraseñas NUNCA se guardan en esta app. Se
+// envían a Supabase Auth (por HTTPS), que las almacena con bcrypt.
+
+/**
+ * Límite de intentos por correo (5/min) y por IP (20/min). El de IP frena
+ * ataques que prueban una contraseña común contra muchos correos.
+ */
+async function checkLoginRateLimit(email: string) {
+  const ip = await getClientIp();
+  const [byEmail, byIp] = await Promise.all([
+    loginLimiter.limit(email.toLowerCase()),
+    authIpLimiter.limit(ip),
+  ]);
+  if (!byEmail.success || !byIp.success) {
+    console.warn("[seguridad] demasiados intentos de login/registro");
     throw new Error("Demasiados intentos. Espera un minuto e intenta de nuevo.");
+  }
+}
+
+/**
+ * Traduce errores de Supabase Auth a mensajes seguros. No se devuelven
+ * mensajes crudos que permitan saber si un correo ya está registrado
+ * (enumeración de usuarios) ni detalles internos.
+ */
+function safeAuthMessage(error: { code?: string; message: string }, mode: "signin" | "signup"): string {
+  switch (error.code) {
+    case "email_not_confirmed":
+      return "Confirma tu correo antes de iniciar sesión (revisa tu bandeja de entrada).";
+    case "weak_password":
+      return "La contraseña es demasiado débil. Usa al menos 8 caracteres combinando letras, números y símbolos.";
+    case "over_request_rate_limit":
+    case "over_email_send_rate_limit":
+      return "Demasiados intentos. Espera unos minutos e intenta de nuevo.";
+    default:
+      return mode === "signin"
+        ? "Correo o contraseña incorrectos."
+        : "No se pudo completar el registro. Verifica tus datos e intenta de nuevo.";
   }
 }
 
@@ -38,7 +71,7 @@ export async function signUp(
   });
 
   if (error) {
-    return { error: { auth: [error.message] } };
+    return { error: { auth: [safeAuthMessage(error, "signup")] } };
   }
 
   return { success: true };
@@ -67,7 +100,7 @@ export async function signIn(
   });
 
   if (error) {
-    return { error: { auth: [error.message] } };
+    return { error: { auth: [safeAuthMessage(error, "signin")] } };
   }
 
   return { success: true };

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { Resend } from "resend";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { escapeHtml, isAuthorizedCronRequest } from "@/lib/security/helpers";
 
 const DAYS_AHEAD = 7;
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://oportunimed.vercel.app";
@@ -16,16 +17,24 @@ interface SavedRow {
   } | null;
 }
 
-// Vercel Cron calls this on a schedule (see vercel.json). Protected with
-// CRON_SECRET so it can't be triggered by anyone else.
+// Vercel Cron llama a esta ruta según vercel.json, enviando
+// "Authorization: Bearer <CRON_SECRET>".
+//
+// SEGURIDAD: antes se comparaba con `Bearer ${process.env.CRON_SECRET}`;
+// si la variable no existía, el texto esperado era "Bearer undefined" y
+// cualquiera podía dispararlo. Ahora isAuthorizedCronRequest() rechaza
+// siempre si CRON_SECRET falta o es corto, y compara en tiempo constante.
 export async function GET(request: Request) {
   const authHeader = request.headers.get("authorization");
-  if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+  if (!isAuthorizedCronRequest(authHeader, process.env.CRON_SECRET)) {
+    console.warn("[seguridad] llamada no autorizada al cron de recordatorios");
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
   if (!process.env.RESEND_API_KEY) {
-    return NextResponse.json({ error: "RESEND_API_KEY no configurada" }, { status: 500 });
+    // Mensaje genérico: no revelamos qué variable falta
+    console.error("[cron] RESEND_API_KEY no configurada");
+    return NextResponse.json({ error: "Servicio de correo no configurado" }, { status: 500 });
   }
 
   const admin = createAdminClient();
@@ -42,7 +51,8 @@ export async function GET(request: Request) {
     .returns<SavedRow[]>();
 
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    console.error("[cron] error leyendo favoritos:", error.message);
+    return NextResponse.json({ error: "Error interno" }, { status: 500 });
   }
 
   const upcoming = (saved || []).filter((row) => {
@@ -88,9 +98,11 @@ export async function GET(request: Request) {
           month: "long",
           day: "numeric",
         });
+        // Escapamos los textos de la base de datos: un título con HTML no
+        // debe poder inyectar enlaces/estilos en el correo (phishing).
         return `<li style="margin-bottom:12px;">
-          <a href="${SITE_URL}/opportunities/${opp.id}" style="color:#2563EB;font-weight:600;text-decoration:none;">${opp.title}</a>
-          <br/><span style="color:#6b7280;font-size:14px;">${opp.location} · Fecha límite: ${deadline}</span>
+          <a href="${escapeHtml(SITE_URL)}/opportunities/${encodeURIComponent(opp.id)}" style="color:#2563EB;font-weight:600;text-decoration:none;">${escapeHtml(opp.title)}</a>
+          <br/><span style="color:#6b7280;font-size:14px;">${escapeHtml(opp.location)} · Fecha límite: ${escapeHtml(deadline)}</span>
         </li>`;
       })
       .join("");
@@ -106,7 +118,7 @@ export async function GET(request: Request) {
             <p style="color:#374151;">Estas oportunidades que guardaste cierran en los próximos ${DAYS_AHEAD} días:</p>
             <ul style="list-style:none;padding:0;">${itemsHtml}</ul>
             <p style="margin-top:24px;">
-              <a href="${SITE_URL}/dashboard/favoritos" style="color:#2563EB;">Ver todos tus favoritos</a>
+              <a href="${escapeHtml(SITE_URL)}/dashboard/favoritos" style="color:#2563EB;">Ver todos tus favoritos</a>
             </p>
           </div>
         `,
