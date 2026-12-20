@@ -3,6 +3,7 @@
 import { useState, useEffect, useTransition } from "react";
 import Link from "next/link";
 import { Flag, ExternalLink, Check, RotateCcw } from "lucide-react";
+import { safeExternalUrl } from "@/lib/security/url";
 import { getLinkReports, resolveLinkReport } from "@/actions/link-reports";
 
 interface Report {
@@ -131,9 +132,9 @@ function ReportRow({
         ) : (
           <span className="text-text-muted">Oportunidad eliminada</span>
         )}
-        {opp?.link && (
+        {opp?.link && safeExternalUrl(opp.link) && (
           <a
-            href={opp.link}
+            href={safeExternalUrl(opp.link)!}
             target="_blank"
             rel="noopener noreferrer"
             className="mt-1 flex items-center gap-1 truncate text-xs text-text-muted hover:text-blue"

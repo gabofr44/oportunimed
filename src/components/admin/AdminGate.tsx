@@ -1,12 +1,15 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Stethoscope, Lock, Loader2 } from "lucide-react";
-import { verifyAdminPassword } from "@/lib/admin-auth";
+// Server Action pública que valida la contraseña EN EL SERVIDOR
+import { loginAdmin } from "@/actions/admin-session";
 
-export function AdminGate({ onUnlock }: { onUnlock: () => void }) {
+export function AdminGate() {
+  const router = useRouter();
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -17,12 +20,14 @@ export function AdminGate({ onUnlock }: { onUnlock: () => void }) {
     setError("");
 
     try {
-      const valid = await verifyAdminPassword(password);
-      if (valid) {
-        sessionStorage.setItem("admin_unlocked", "true");
-        onUnlock();
+      const result = await loginAdmin(password);
+      if (result.ok) {
+        // La cookie firmada ya quedó guardada (httpOnly); pedimos al
+        // servidor que vuelva a renderizar /admin, que ahora mostrará el panel.
+        setPassword("");
+        router.refresh();
       } else {
-        setError("Contraseña incorrecta");
+        setError(result.error || "Contraseña incorrecta");
       }
     } catch {
       setError("Error al verificar");

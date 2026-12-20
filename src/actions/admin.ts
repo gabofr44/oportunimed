@@ -1,9 +1,73 @@
 "use server";
+// =====================================================================
+// src/actions/admin.ts
+// ---------------------------------------------------------------------
+// Server Actions del panel de administración.
+//
+// SEGURIDAD:
+//   * Las funciones de LECTURA (get*) devuelven contenido público, el mismo
+//     que cualquiera ve en el sitio; usan el cliente normal (RLS aplica).
+//   * TODA función de ESCRITURA empieza con `await requireAdmin()`, que
+//     verifica en el servidor que la sesión es de un administrador y
+//     devuelve el cliente con permisos de escritura (service_role).
+//   * Todos los parámetros se validan con zod: aunque la interfaz mande
+//     datos correctos, una Server Action se puede invocar con cualquier
+//     cosa desde fuera.
+// =====================================================================
 
 import { createClient } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
 import { sanitize } from "@/lib/sanitization";
-import { requireAdmin } from "@/lib/admin-auth";
+import { requireAdmin, getAdminContext } from "@/lib/admin-auth";
+import {
+  adminOpportunitySchema,
+  firstZodError,
+  idListSchema,
+  pageSectionContentSchema,
+  siteContentKeySchema,
+  siteContentValueSchema,
+  uuidSchema,
+  type AdminOpportunityInput,
+} from "@/lib/validations/actions";
+import { z } from "zod";
+
+/** Nombre de página válido para getPageSections ("home", "how-to-apply"...) */
+const pageNameSchema = z.string().trim().min(1).max(50).regex(/^[a-z0-9_-]+$/);
+
+/**
+ * Ejecuta requireAdmin() y convierte el error en un objeto { error } (para
+ * que la interfaz muestre el mensaje en lugar de romperse).
+ */
+async function adminDb() {
+  try {
+    return { db: await requireAdmin(), error: null as string | null };
+  } catch (e) {
+    return { db: null, error: (e as Error).message };
+  }
+}
+
+/**
+ * Forma en que la interfaz envía la oportunidad (type llega como string
+ * libre desde el <select>; zod lo restringe a los valores válidos).
+ */
+type AdminOpportunityForm = Omit<AdminOpportunityInput, "type"> & { type: string };
+
+/** Prepara los campos de una oportunidad ya validada para la base de datos */
+function toOpportunityRow(data: AdminOpportunityInput) {
+  return {
+    title: sanitize(data.title),
+    institution: sanitize(data.institution),
+    location: sanitize(data.location),
+    type: data.type,
+    subtype: data.subtype ? sanitize(data.subtype) : null,
+    funding: data.funding,
+    deadline: data.deadline,
+    description: data.description ? sanitize(data.description) : null,
+    link: data.link || null,
+    tags: data.tags.map((t) => sanitize(t)).filter(Boolean),
+    is_featured: data.is_featured,
+  };
+}
 
 // ============================================
 // Site Content (key-value settings)
@@ -21,8 +85,15 @@ export async function getSiteContent() {
 }
 
 export async function updateSiteContent(key: string, value: string) {
-  const supabase = await requireAdmin();
-  const sanitized = sanitize(value);
+  const { db: supabase, error: authError } = await adminDb();
+  if (!supabase) return { error: authError };
+
+  const parsedKey = siteContentKeySchema.safeParse(key);
+  const parsedValue = siteContentValueSchema.safeParse(value);
+  if (!parsedKey.success) return { error: firstZodError(parsedKey.error) };
+  if (!parsedValue.success) return { error: firstZodError(parsedValue.error) };
+  key = parsedKey.data;
+  const sanitized = sanitize(parsedValue.data);
 
   const { error } = await supabase
     .from("site_content")
@@ -49,39 +120,19 @@ export async function getAllOpportunities() {
   return { data, error: null };
 }
 
-export async function adminCreateOpportunity(data: {
-  title: string;
-  institution: string;
-  location: string;
-  type: string;
-  subtype?: string;
-  funding: boolean;
-  deadline: string;
-  description?: string;
-  link?: string;
-  tags: string[];
-  is_featured: boolean;
-}) {
-  const supabase = await requireAdmin();
+export async function adminCreateOpportunity(data: AdminOpportunityForm) {
+  const { db: supabase, error: authError } = await adminDb();
+  if (!supabase) return { data: null, error: authError };
 
-  const { data: { user } } = await supabase.auth.getUser();
+  const parsed = adminOpportunitySchema.safeParse(data);
+  if (!parsed.success) return { data: null, error: firstZodError(parsed.error) };
+
+  // created_by: id del admin si entró con su cuenta de Supabase
+  const { userId } = await getAdminContext();
 
   const { data: created, error } = await supabase
     .from("opportunities")
-    .insert({
-      title: sanitize(data.title),
-      institution: sanitize(data.institution),
-      location: sanitize(data.location),
-      type: data.type,
-      subtype: data.subtype || null,
-      funding: data.funding,
-      deadline: data.deadline,
-      description: data.description ? sanitize(data.description) : null,
-      link: data.link || null,
-      tags: data.tags,
-      is_featured: data.is_featured,
-      created_by: user?.id || null,
-    })
+    .insert({ ...toOpportunityRow(parsed.data), created_by: userId })
     .select()
     .single();
 
@@ -91,39 +142,19 @@ export async function adminCreateOpportunity(data: {
   return { data: created, error: null };
 }
 
-export async function adminUpdateOpportunity(
-  id: string,
-  data: {
-    title: string;
-    institution: string;
-    location: string;
-    type: string;
-    subtype?: string;
-    funding: boolean;
-    deadline: string;
-    description?: string;
-    link?: string;
-    tags: string[];
-    is_featured: boolean;
-  }
-) {
-  const supabase = await requireAdmin();
+export async function adminUpdateOpportunity(id: string, data: AdminOpportunityForm) {
+  const { db: supabase, error: authError } = await adminDb();
+  if (!supabase) return { error: authError };
+
+  const parsedId = uuidSchema.safeParse(id);
+  const parsed = adminOpportunitySchema.safeParse(data);
+  if (!parsedId.success) return { error: firstZodError(parsedId.error) };
+  if (!parsed.success) return { error: firstZodError(parsed.error) };
+
   const { error } = await supabase
     .from("opportunities")
-    .update({
-      title: sanitize(data.title),
-      institution: sanitize(data.institution),
-      location: sanitize(data.location),
-      type: data.type,
-      subtype: data.subtype || null,
-      funding: data.funding,
-      deadline: data.deadline,
-      description: data.description ? sanitize(data.description) : null,
-      link: data.link || null,
-      tags: data.tags,
-      is_featured: data.is_featured,
-    })
-    .eq("id", id);
+    .update(toOpportunityRow(parsed.data))
+    .eq("id", parsedId.data);
 
   if (error) return { error: error.message };
   revalidatePath("/opportunities");
@@ -132,9 +163,12 @@ export async function adminUpdateOpportunity(
 }
 
 export async function adminDeleteOpportunity(id: string) {
-  const supabase = await requireAdmin();
+  const { db: supabase, error: authError } = await adminDb();
+  if (!supabase) return { error: authError };
+  const parsedId = uuidSchema.safeParse(id);
+  if (!parsedId.success) return { error: firstZodError(parsedId.error) };
 
-  const { error } = await supabase.from("opportunities").delete().eq("id", id);
+  const { error } = await supabase.from("opportunities").delete().eq("id", parsedId.data);
 
   if (error) return { error: error.message };
   revalidatePath("/opportunities");
@@ -143,12 +177,15 @@ export async function adminDeleteOpportunity(id: string) {
 }
 
 export async function markOpportunityVerified(id: string) {
-  const supabase = await requireAdmin();
+  const { db: supabase, error: authError } = await adminDb();
+  if (!supabase) return { error: authError };
+  const parsedId = uuidSchema.safeParse(id);
+  if (!parsedId.success) return { error: firstZodError(parsedId.error) };
 
   const { error } = await supabase
     .from("opportunities")
     .update({ last_verified_at: new Date().toISOString() })
-    .eq("id", id);
+    .eq("id", parsedId.data);
 
   if (error) return { error: error.message };
   revalidatePath("/opportunities");
@@ -172,6 +209,9 @@ export async function getAllPageSections() {
 }
 
 export async function getPageSections(page: string = "home") {
+  const parsedPage = pageNameSchema.safeParse(page);
+  if (!parsedPage.success) return { data: [], error: "Página inválida" };
+  page = parsedPage.data;
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("page_sections")
@@ -188,14 +228,23 @@ export async function updatePageSection(
   content: Record<string, unknown>,
   title?: string
 ) {
-  const supabase = await requireAdmin();
-  const update: Record<string, unknown> = { content };
-  if (title) update.title = title;
+  const { db: supabase, error: authError } = await adminDb();
+  if (!supabase) return { error: authError };
+
+  const parsedId = uuidSchema.safeParse(id);
+  const parsedContent = pageSectionContentSchema.safeParse(content);
+  const parsedTitle = z.string().trim().max(200).optional().safeParse(title);
+  if (!parsedId.success) return { error: firstZodError(parsedId.error) };
+  if (!parsedContent.success) return { error: firstZodError(parsedContent.error) };
+  if (!parsedTitle.success) return { error: firstZodError(parsedTitle.error) };
+
+  const update: Record<string, unknown> = { content: parsedContent.data };
+  if (parsedTitle.data) update.title = sanitize(parsedTitle.data);
 
   const { error } = await supabase
     .from("page_sections")
     .update(update)
-    .eq("id", id);
+    .eq("id", parsedId.data);
 
   if (error) return { error: error.message };
   revalidatePath("/");
@@ -204,11 +253,15 @@ export async function updatePageSection(
 }
 
 export async function updateSectionVisibility(id: string, visible: boolean) {
-  const supabase = await requireAdmin();
+  const { db: supabase, error: authError } = await adminDb();
+  if (!supabase) return { error: authError };
+  const parsedId = uuidSchema.safeParse(id);
+  if (!parsedId.success || typeof visible !== "boolean") return { error: "Datos inválidos" };
+
   const { error } = await supabase
     .from("page_sections")
     .update({ visible })
-    .eq("id", id);
+    .eq("id", parsedId.data);
 
   if (error) return { error: error.message };
   revalidatePath("/");
@@ -216,9 +269,12 @@ export async function updateSectionVisibility(id: string, visible: boolean) {
 }
 
 export async function reorderSections(ids: string[]) {
-  const supabase = await requireAdmin();
+  const { db: supabase, error: authError } = await adminDb();
+  if (!supabase) return { error: authError };
+  const parsedIds = idListSchema.safeParse(ids);
+  if (!parsedIds.success) return { error: firstZodError(parsedIds.error) };
 
-  const updates = ids.map((id, index) =>
+  const updates = parsedIds.data.map((id, index) =>
     supabase
       .from("page_sections")
       .update({ sort_order: index + 1 })
