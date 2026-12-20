@@ -42,8 +42,11 @@ nivel educativo múltiple, y recordatorio de deadlines por correo.
       (resend.dev es su dominio de pruebas, siempre funciona)
 
    Para CRON_SECRET: es solo una contraseña que tú inventas, para que nadie
-   más que Vercel pueda activar el envío de correos. Ejemplo:
-   CRON_SECRET=x7k9mQp2vL8nR4wT6yB1
+   más que Vercel pueda activar el envío de correos. NO copies un ejemplo
+   de internet ni de este archivo: genera uno propio de al menos 32
+   caracteres, por ejemplo con:   openssl rand -base64 32
+   (Auditoría dic-2026: aquí había un valor de ejemplo concreto; si lo
+   usaste tal cual en Vercel, cámbialo. Ver SECURITY_AUDIT.md.)
 
    En Vercel, cuando agregues CRON_SECRET como variable de entorno, Vercel
    Cron la usa automáticamente para autenticarse - no tienes que hacer nada
